@@ -2,7 +2,7 @@
 
 This project is templated from: [lulf/embassy-template](https://github.com/lulf/embassy-template.git) with the [libOSDP](https://github.com/osdp-dev/libosdp-rs) [no_std](https://github.com/osdp-dev/libosdp-rs/blob/master/libosdp/examples/no_std/src/main.rs) example mixed in. It was originally made to run on a [RP2350-ETH-8DI-8RO](https://www.waveshare.com/wiki/RP2350-ETH-8DI-8RO) board. But since embassy is pretty modular you can run it on most boards I reckon.
 
-It listens for events on a OSDP interface connected to `UART1`, and triggers the buzzer when an event occurs. I'm using the [Hikvision DS-K1108AM](https://www.credexalarmsystems.eu/nl/hikvision-ds-k1108m-kaartlezer.html) for a keycard reader.
+It implements a [CP](https://doc.osdp.dev/api/control-panel) which listens for OSDP events `UART1`. When an event occurs it sends out a command which triggers the buzzer. I'm using the [Hikvision DS-K1108AM](https://www.credexalarmsystems.eu/nl/hikvision-ds-k1108m-kaartlezer.html) as the keycard reader.
 
 ## Toolchain
 
