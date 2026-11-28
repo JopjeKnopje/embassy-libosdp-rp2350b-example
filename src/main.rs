@@ -21,9 +21,12 @@ use libosdp::{Channel, ChannelError, Command, PdInfoBuilder, Platform, Submissio
 use panic_probe as _;
 use static_cell::StaticCell;
 
+// this will depend on the PD.
 const BAUDRATE: i32 = 19_200;
+// you can play around with the size, I've made a guess for the size.
 const HEAP_SIZE: usize = 1024 * 4;
 
+//
 #[global_allocator]
 static HEAP: Heap = Heap::empty();
 
@@ -38,6 +41,7 @@ fn millis() -> u64 {
 static RNG_STATE: CriticalSectionMutex<Cell<u32>> =
     CriticalSectionMutex::new(Cell::new(0x2545_f491));
 
+/// NOTE: This was lifted from the `no_std` example: https://github.com/osdp-dev/libosdp-rs/blob/3d5af0128bdde22b80cc1a2c2bd13c1ac2d5d242/libosdp/examples/no_std/src/main.rs#L63-L76
 /// QEMU's MPS2 has no TRNG, so xorshift keeps the demo self-contained. Secure
 /// channel challenges are drawn from this: a real product must read a
 /// hardware TRNG here instead.
@@ -55,6 +59,7 @@ fn random() -> u32 {
 
 static PLATFORM: Platform = Platform { millis, random };
 
+/// NOTE: This was lifted from the `no_std` example: https://github.com/osdp-dev/libosdp-rs/blob/3d5af0128bdde22b80cc1a2c2bd13c1ac2d5d242/libosdp/examples/no_std/src/main.rs#L63-L76
 /// newlib-nano's snprintf() shares its output code with asprintf(), which
 /// grows a buffer it allocated itself, so the link wants malloc() and the
 /// _sbrk() under it even though LibOSDP's fixed buffers never get there.
@@ -77,8 +82,7 @@ impl<'a> OSDPChannel<'a> {
 impl Channel for OSDPChannel<'_> {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize, ChannelError> {
         let mut n = 0;
-        let ready = self.uart.read_ready().unwrap();
-        if ready {
+        if self.uart.read_ready()? {
             self.uart.blocking_read(buf)?;
             n = buf.len();
         }
@@ -129,14 +133,13 @@ async fn main(_spawner: Spawner) {
 
     let osdp_chan = {
         const BUF_SIZE: usize = 256;
-        let config = uart::Config::default();
+        let mut config = uart::Config::default();
+        config.baudrate = BAUDRATE as u32;
         static TX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
         static RX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
         let tx_buf = &mut TX_BUF.init([0; BUF_SIZE])[..];
         let rx_buf = &mut RX_BUF.init([0; BUF_SIZE])[..];
-        let mut uart =
-            uart::BufferedUart::new(p.UART1, p.PIN_4, p.PIN_5, Irqs, tx_buf, rx_buf, config);
-        uart.set_baudrate(BAUDRATE as u32);
+        let uart = uart::BufferedUart::new(p.UART1, p.PIN_4, p.PIN_5, Irqs, tx_buf, rx_buf, config);
         Box::new(OSDPChannel::new(uart))
     };
 
@@ -153,8 +156,8 @@ async fn main(_spawner: Spawner) {
 
     builder.add_pd(pd_0).unwrap();
     let cp = builder.build().unwrap();
-    let mut command: Option<Submission> = None;
 
+    let mut command: Option<Submission> = None;
     loop {
         cp.refresh();
         while let Some((pd, event)) = cp.next_event() {
@@ -171,7 +174,7 @@ async fn main(_spawner: Spawner) {
             if c.status() != Some(Ok(())) {
                 error!("command not completed")
             } else {
-                info!("yay")
+                info!("command completed");
             }
         }
 
