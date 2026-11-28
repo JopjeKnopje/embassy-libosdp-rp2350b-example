@@ -1,19 +1,10 @@
-# Vloedstuk
+# embassy-libosdp-rp2350b-example
 
-Launchpad door controller
+This project is templated from: [lulf/embassy-template](https://github.com/lulf/embassy-template.git) with the [libOSDP](https://github.com/osdp-dev/libosdp-rs) [no_std](https://github.com/osdp-dev/libosdp-rs/blob/master/libosdp/examples/no_std/src/main.rs) example mixed in. It was originally made to run on a [RP2350-ETH-8DI-8RO](https://www.waveshare.com/wiki/RP2350-ETH-8DI-8RO) board. But since embassy is pretty modular you can run it on most boards I reckon.
 
-## Running
+It listens for events on a OSDP interface connected to `UART1`, and triggers the buzzer when an event occurs. I'm using the [Hikvision DS-K1108AM](https://www.credexalarmsystems.eu/nl/hikvision-ds-k1108m-kaartlezer.html) for a keycard reader.
 
-Upload using probe-rs with a specific log level [see](https://defmt.ferrous-systems.com/filtering).
-
-```bash
-
-DEFMT_LOG="debug" cargo run
-```
-
-## Setup
-
-This project is templated from: https://github.com/lulf/embassy-template.git
+## Toolchain
 
 Install the rust toolchain using [rustup](https://rustup.rs/)
 
@@ -45,7 +36,7 @@ cargo binstall probe-rs-tools
 rustup target add  thumbv8m.main-none-eabihf
 ```
 
-### Upload with RPI debugprobe
+## Upload with RPI debugprobe
 
 You can use a spare RPI as a "debugprobe", to do this download the [debugprobe](https://github.com/raspberrypi/debugprobe/releases) firmware. And connect to the Target PI with the pinout mentioned below.
 
@@ -62,41 +53,3 @@ RPI-debugprobe GP5/UART1 RX -> Pico B GP0/UART0 TX
 ```
 
 more docx in the [getting-started](https://pip-assets.raspberrypi.com/categories/609-microcontroller-boards/documents/RP-008276-DS-4-getting-started-with-pico.pdf) guide.
-
-### Serial
-
-I use [tio](https://github.com/tio/tio) to connect over serial.
-
-```bash
-# see what port
-tio --list
-
-tio <PORT>
-
-```
-
-## Pinout
-
-![pinout](https://www.waveshare.com/w/upload/f/fd/700px-RP2350-ETH-8DI-8RO-details-inter.jpg)
-
-## Fixes
-
-- https://embassy.dev/book/#_error_only_one_package_in_the_dependency_graph_may_specify_the_same_links_value
-
-## Resources
-
-- [rp-hal](https://github.com/rp-rs/rp-hal)
-- https://pico.implrust.com/cargo-generate.html
-- https://www.waveshare.com/rp2350-eth-8di-8ro.htm
-- https://www.waveshare.com/wiki/RP2350-ETH-8DI-8RO
-- [RP2350 - datasheet](https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008373-DS-3-rp2350-datasheet.pdf)
-- https://pico.implrust.com/rfid/mifare.html
-- https://www.usb.org/defined-class-codes
-
-## Q&A
-
-- [DMA vs IRQ](https://electronics.stackexchange.com/questions/340310/why-not-always-use-dma-in-favor-of-interrupts-with-uart-on-stm32)
-
-## Hardware docx
-
-- [RS485 IC](https://www.mouser.com/datasheet/2/146/SP3485_100_061912-4499.pdf)

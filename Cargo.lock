@@ -418,6 +418,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "embassy-osdp-rp2350b-example"
+version = "0.1.0"
+dependencies = [
+ "cortex-m",
+ "cortex-m-rt",
+ "critical-section",
+ "defmt",
+ "defmt-rtt",
+ "embassy-embedded-hal",
+ "embassy-executor",
+ "embassy-rp",
+ "embassy-sync",
+ "embassy-time",
+ "embedded-alloc",
+ "embedded-hal 1.0.0",
+ "embedded-hal-async",
+ "embedded-io 0.7.1",
+ "embedded-io-async 0.7.0",
+ "embedded-storage",
+ "libosdp",
+ "panic-probe",
+ "static_cell",
+]
+
+[[package]]
 name = "embassy-rp"
 version = "0.10.0"
 source = "git+https://github.com/embassy-rs/embassy/?rev=5c6a6f9f74f92a5092ff43ce53eb6dcb28878e50#5c6a6f9f74f92a5092ff43ce53eb6dcb28878e50"
@@ -451,31 +476,6 @@ dependencies = [
  "rp-pac",
  "rp2040-boot2",
  "smart-leds-trait",
-]
-
-[[package]]
-name = "embassy-rp2350b-example"
-version = "0.1.0"
-dependencies = [
- "cortex-m",
- "cortex-m-rt",
- "critical-section",
- "defmt",
- "defmt-rtt",
- "embassy-embedded-hal",
- "embassy-executor",
- "embassy-rp",
- "embassy-sync",
- "embassy-time",
- "embedded-alloc",
- "embedded-hal 1.0.0",
- "embedded-hal-async",
- "embedded-io 0.7.1",
- "embedded-io-async 0.7.0",
- "embedded-storage",
- "libosdp",
- "panic-probe",
- "static_cell",
 ]
 
 [[package]]

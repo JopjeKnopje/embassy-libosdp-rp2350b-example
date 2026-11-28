@@ -1,6 +1,6 @@
 [package]
 edition = "2024"
-name = "embassy-rp2350b-example"
+name = "embassy-osdp-rp2350b-example"
 version = "0.1.0"
 resolver = "2"
 
