@@ -15,7 +15,7 @@ embassy-sync = { git = "https://github.com/embassy-rs/embassy/", rev= "5c6a6f9f7
 embassy-executor = { git = "https://github.com/embassy-rs/embassy/", rev= "5c6a6f9f74f92a5092ff43ce53eb6dcb28878e50" }
 embassy-rp = { git = "https://github.com/embassy-rs/embassy/", rev= "5c6a6f9f74f92a5092ff43ce53eb6dcb28878e50" }
 embassy-time = { git = "https://github.com/embassy-rs/embassy/", rev= "5c6a6f9f74f92a5092ff43ce53eb6dcb28878e50" }
-# this is being used by libosdp, since we're using a non-release verison of libosdp see: https://github.com/osdp-dev/libosdp-rs/issues/46
+# this is being used by libosdp, since we're using a non-release version of libosdp see: https://github.com/osdp-dev/libosdp-rs/issues/46
 # when there is a new release we will move to that, instead.
 libosdp-sys = {git = "https://github.com/osdp-dev/libosdp-rs", rev= "3d5af0128bdde22b80cc1a2c2bd13c1ac2d5d242" }
 libosdp = {git = "https://github.com/osdp-dev/libosdp-rs", rev= "3d5af0128bdde22b80cc1a2c2bd13c1ac2d5d242" }
@@ -28,7 +28,10 @@ embassy-embedded-hal = { version = "0.6.0", features = ["defmt"] }
 embassy-sync = { version = "0.8.0", features = ["defmt"] }
 embassy-executor = { version = "0.10.0", features = ["defmt"] }
 embassy-rp = {  version = "0.10.0", features = ["defmt", "unstable-pac", "time-driver", "critical-section-impl", "binary-info", "executor-thread", "executor-interrupt" ] }
+embassy-time = "0.5.1"
 
+
+libosdp = { version = "1.0.0-dev", default-features = false, features = ["defmt"] }
 
 defmt = "1.1"
 defmt-rtt = "1.2"
@@ -39,15 +42,13 @@ embedded-hal-async = "1.0.0"
 embedded-io = "0.7"
 embedded-io-async = "0.7"
 embedded-storage = "0.3.1"
-cortex-m-rt = "0.7.5"
-
-
-cortex-m = { version = "0.7.7" }
-static_cell = "2.1.1"
-embassy-time = "0.5.1"
-critical-section = "1.2.0"
-libosdp = { version = "1.0.0-dev", default-features = false, features = ["defmt"] }
 embedded-alloc = "0.7.0"
+
+static_cell = "2.1.1"
+critical-section = "1.2.0"
+
+cortex-m-rt = "0.7.5"
+cortex-m = { version = "0.7.7" }
 
 
 [profile.release]
