@@ -2,7 +2,6 @@
 #![no_main]
 
 use core::cell::Cell;
-use core::time::Duration;
 
 extern crate alloc;
 
@@ -17,7 +16,7 @@ use embassy_rp::{bind_interrupts, uart};
 use embassy_sync::blocking_mutex::CriticalSectionMutex;
 use embassy_time::{Instant, Timer};
 use embedded_alloc::LlffHeap as Heap;
-use libosdp::{Channel, ChannelError, Command, PdInfoBuilder, Platform};
+use libosdp::{Channel, ChannelError, PdInfoBuilder, Platform};
 use panic_probe as _;
 use static_cell::StaticCell;
 
@@ -82,14 +81,18 @@ impl<'a> OSDPChannel<'a> {
 impl Channel for OSDPChannel<'_> {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize, ChannelError> {
         let mut n = 0;
+        // doesn't do anything
+        // buf.fill(0);
         if self.uart.read_ready()? {
             self.uart.blocking_read(buf)?;
             n = buf.len();
+            info!("READ {:02X}", buf);
         }
         Ok(n)
     }
 
     fn write(&mut self, buf: &[u8]) -> Result<(), ChannelError> {
+        info!("WRITE {:02X}", buf);
         let x = self.uart.blocking_write(buf);
         if x.is_err() {
             error!("error flushing uart {}", x)
@@ -98,7 +101,9 @@ impl Channel for OSDPChannel<'_> {
     }
 
     fn flush(&mut self) {
+        info!("FLUSH start");
         let x = self.uart.blocking_flush();
+        info!("FLUSH done");
         if x.is_err() {
             error!("error flushing uart {}", x)
         }
@@ -149,27 +154,21 @@ async fn main(_spawner: Spawner) {
         Box::new(OSDPChannel::new(uart))
     };
 
-    const CMD: Command = Command::Buzzer(libosdp::BuzzerCommand {
-        reader: 0,
-        action: libosdp::Buzzer::Tone {
-            on: Duration::from_millis(100),
-            off: Duration::from_millis(100),
-            repeat: 2,
-        },
-    });
-    let pd_0 = pd_info();
     let mut builder = libosdp::ControlPanelBuilder::new(osdp_chan);
 
-    builder.add_pd(pd_0).unwrap();
+    let pd = builder.add_pd(pd_info()).unwrap();
     let cp = builder.build().unwrap();
+
+    let start = Instant::now();
 
     loop {
         cp.refresh();
-        while let Some((pd, event)) = cp.next_event() {
-            info!("PD {}: {:?}", pd, event);
-            if let Err(e) = cp.submit(pd, CMD) {
-                error!("command error: {}", e);
-            }
+        let delta_ms = (Instant::now() - start).as_millis();
+
+        const HOLDOFF_MS: u64 = 2_000;
+        if delta_ms > HOLDOFF_MS && !cp.is_online(pd) {
+            info!("Errored after {}ms", delta_ms);
+            loop {}
         }
 
         Timer::after_millis(50).await;
