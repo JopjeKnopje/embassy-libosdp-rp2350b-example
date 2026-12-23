@@ -17,7 +17,7 @@ use embassy_rp::{bind_interrupts, uart};
 use embassy_sync::blocking_mutex::CriticalSectionMutex;
 use embassy_time::{Instant, Timer};
 use embedded_alloc::LlffHeap as Heap;
-use libosdp::{Channel, ChannelError, Command, PdInfoBuilder, Platform, Submission};
+use libosdp::{Channel, ChannelError, Command, PdInfoBuilder, Platform};
 use panic_probe as _;
 use static_cell::StaticCell;
 
@@ -115,7 +115,7 @@ fn pd_info() -> PdInfoBuilder {
     PdInfoBuilder::new()
         .name("PD 0")
         .unwrap()
-        .address(0)
+        .address(5)
         .unwrap()
         .baud_rate(BAUDRATE)
         .unwrap()
@@ -163,24 +163,12 @@ async fn main(_spawner: Spawner) {
     builder.add_pd(pd_0).unwrap();
     let cp = builder.build().unwrap();
 
-    let mut command: Option<Submission> = None;
     loop {
         cp.refresh();
         while let Some((pd, event)) = cp.next_event() {
             info!("PD {}: {:?}", pd, event);
-            command = match cp.submit(pd, CMD) {
-                Ok(sub) => Some(sub),
-                Err(e) => {
-                    error!("command error: {}", e);
-                    None
-                }
-            }
-        }
-        if let Some(c) = &command {
-            if c.status() != Some(Ok(())) {
-                error!("command not completed")
-            } else {
-                info!("command completed");
+            if let Err(e) = cp.submit(pd, CMD) {
+                error!("command error: {}", e);
             }
         }
 
