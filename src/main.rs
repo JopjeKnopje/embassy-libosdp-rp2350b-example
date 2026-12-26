@@ -1,178 +1,189 @@
+//! This example shows how to use USB (Universal Serial Bus) in the RP235x chip.
+//!
+//! This creates a USB serial port that sends/receives data on uart (USB-to-Uart).
+//!
+//! No specific hardware is specified in this example. If you connect pin 0 (TX) and 1 (RX) you should get the same data back.
+//! The Raspberry Pi Debug Probe (https://www.raspberrypi.com/products/debug-probe/) could be used
+//! with its UART port.
+
 #![no_std]
 #![no_main]
 
-use core::cell::Cell;
-
-extern crate alloc;
-
-use alloc::boxed::Box;
-use defmt::*;
+use defmt::{Debug2Format, error, info};
 use defmt_rtt as _;
 use embassy_executor::Spawner;
-use embassy_rp::gpio::{Level, Output};
-use embassy_rp::peripherals::UART1;
-use embassy_rp::uart::{BufferedInterruptHandler, BufferedUart};
-use embassy_rp::{bind_interrupts, uart};
-use embassy_sync::blocking_mutex::CriticalSectionMutex;
-use embassy_time::{Instant, Timer};
-use embedded_alloc::LlffHeap as Heap;
-use libosdp::{Channel, ChannelError, PdInfoBuilder, Platform};
+use embassy_futures::join::join3;
+use embassy_futures::select::{Either, select};
+use embassy_rp::bind_interrupts;
+use embassy_rp::peripherals::{UART1, USB};
+use embassy_rp::uart::{BufferedInterruptHandler, BufferedUart, Config};
+use embassy_rp::usb::{Driver as UsbDriver, InterruptHandler as UsbInterruptHandler};
+use embassy_usb::class::cdc_acm::LineCoding;
+use embassy_usb::class::cdc_acm::device::{CdcAcmClass, State};
+use embedded_alloc::LlffHeap;
+use embedded_io_async::Write;
 use panic_probe as _;
 use static_cell::StaticCell;
 
-// this will depend on the PD.
-const BAUDRATE: i32 = 19_200;
-// you can play around with the size, I've made a guess for the size.
 const HEAP_SIZE: usize = 1024 * 4;
 
-//
 #[global_allocator]
-static HEAP: Heap = Heap::empty();
+static HEAP: LlffHeap = LlffHeap::empty();
 
 bind_interrupts!(struct Irqs {
     UART1_IRQ => BufferedInterruptHandler<UART1>;
+    USBCTRL_IRQ => UsbInterruptHandler<USB>;
 });
-
-fn millis() -> u64 {
-    Instant::now().as_millis()
-}
-
-static RNG_STATE: CriticalSectionMutex<Cell<u32>> =
-    CriticalSectionMutex::new(Cell::new(0x2545_f491));
-
-/// NOTE: This was lifted from the `no_std` example: https://github.com/osdp-dev/libosdp-rs/blob/3d5af0128bdde22b80cc1a2c2bd13c1ac2d5d242/libosdp/examples/no_std/src/main.rs#L63-L76
-/// QEMU's MPS2 has no TRNG, so xorshift keeps the demo self-contained. Secure
-/// channel challenges are drawn from this: a real product must read a
-/// hardware TRNG here instead.
-fn random() -> u32 {
-    critical_section::with(|cs| {
-        let state = RNG_STATE.borrow(cs);
-        let mut x = state.get() ^ millis() as u32;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        state.set(x);
-        x
-    })
-}
-
-static PLATFORM: Platform = Platform { millis, random };
-
-/// NOTE: This was lifted from the `no_std` example: https://github.com/osdp-dev/libosdp-rs/blob/3d5af0128bdde22b80cc1a2c2bd13c1ac2d5d242/libosdp/examples/no_std/src/main.rs#L63-L76
-/// newlib-nano's snprintf() shares its output code with asprintf(), which
-/// grows a buffer it allocated itself, so the link wants malloc() and the
-/// _sbrk() under it even though LibOSDP's fixed buffers never get there.
-/// Refusing every request keeps a second heap from ever growing.
-#[unsafe(no_mangle)]
-extern "C" fn _sbrk(_increment: isize) -> *mut core::ffi::c_void {
-    usize::MAX as *mut core::ffi::c_void
-}
-
-struct OSDPChannel<'a> {
-    uart: BufferedUart<'a>,
-}
-
-impl<'a> OSDPChannel<'a> {
-    fn new(uart: BufferedUart<'a>) -> Self {
-        Self { uart }
-    }
-}
-
-impl Channel for OSDPChannel<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> Result<usize, ChannelError> {
-        let mut n = 0;
-        // doesn't do anything
-        info!("BUFFER SIZE {}", buf.len());
-        if self.uart.read_ready()? {
-            self.uart.blocking_read(buf)?;
-            n = buf.len();
-            info!("READ {:02X}", buf);
-        }
-        Ok(n)
-    }
-
-    fn write(&mut self, buf: &[u8]) -> Result<(), ChannelError> {
-        info!("WRITE {:02X}", buf);
-        info!("BUFFER SIZE {}", buf.len());
-        let x = self.uart.blocking_write(buf);
-        if x.is_err() {
-            error!("error flushing uart {}", x)
-        }
-        Ok(())
-    }
-
-    fn flush(&mut self) {
-        let x = self.uart.blocking_flush();
-        info!("FLUSH");
-        if x.is_err() {
-            error!("error flushing uart {}", x)
-        }
-    }
-}
-
-// #[rustfmt::skip]
-// const SC_KEY: [u8; 16] = [
-//     0x94, 0x4b, 0x8e, 0xdd, 0xcb, 0xaa, 0x2b, 0x5f,
-//     0xe2, 0xb0, 0x14, 0x8d, 0x1b, 0x2f, 0x95, 0xc9,
-// ];
-
-fn pd_info() -> PdInfoBuilder {
-    PdInfoBuilder::new()
-        .name("PD 0")
-        .unwrap()
-        .address(5)
-        .unwrap()
-        .baud_rate(BAUDRATE)
-        .unwrap()
-    // .flag(Flag::EnforceSecure)
-    // .secure_channel_key(SC_KEY)
-}
 
 #[embassy_executor::main(
     executor = "embassy_rp::executor::Executor",
     entry = "cortex_m_rt::entry"
 )]
-
 async fn main(_spawner: Spawner) {
     unsafe {
         embedded_alloc::init!(HEAP, HEAP_SIZE);
     }
+    info!("USB-to-uart example!");
+
     let p = embassy_rp::init(Default::default());
-    let mut led = Output::new(p.PIN_17, Level::Low);
 
-    libosdp::set_platform(&PLATFORM);
+    let driver = UsbDriver::new(p.USB, Irqs);
 
-    const BUF_SIZE: usize = 256;
-    static TX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
-    static RX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
-    let tx_buf = &mut TX_BUF.init([0; BUF_SIZE])[..];
-    let rx_buf = &mut RX_BUF.init([0; BUF_SIZE])[..];
+    // Create embassy-usb Config
+    let mut config = embassy_usb::Config::new(0xc0de, 0xcafe);
+    config.manufacturer = Some("Embassy");
+    config.product = Some("Usb-to-uart example");
+    config.serial_number = Some("12345678");
+    config.max_power = 100;
+    config.max_packet_size_0 = 64;
 
-    let osdp_chan = {
-        let mut config = uart::Config::default();
-        config.baudrate = BAUDRATE as u32;
-        let uart = uart::BufferedUart::new(p.UART1, p.PIN_4, p.PIN_5, Irqs, tx_buf, rx_buf, config);
-        Box::new(OSDPChannel::new(uart))
+    let mut builder = {
+        static CONFIG_DESCRIPTOR: StaticCell<[u8; 256]> = StaticCell::new();
+        static BOS_DESCRIPTOR: StaticCell<[u8; 256]> = StaticCell::new();
+        static CONTROL_BUF: StaticCell<[u8; 64]> = StaticCell::new();
+
+        embassy_usb::Builder::new(
+            driver,
+            config,
+            CONFIG_DESCRIPTOR.init([0; 256]),
+            BOS_DESCRIPTOR.init([0; 256]),
+            &mut [], // no msos descriptors
+            CONTROL_BUF.init([0; 64]),
+        )
     };
 
-    let mut builder = libosdp::ControlPanelBuilder::new(osdp_chan);
+    // Create classes on the builder.
+    let class = {
+        static STATE: StaticCell<State> = StaticCell::new();
+        let state = STATE.init(State::new());
+        CdcAcmClass::new(&mut builder, state, 64)
+    };
 
-    let pd = builder.add_pd(pd_info()).unwrap();
-    let cp = builder.build().unwrap();
+    let (mut usb_tx, mut usb_rx, usb_control) = class.split_with_control();
 
-    let start = Instant::now();
+    let (tx_pin, rx_pin, uart) = (p.PIN_4, p.PIN_5, p.UART1);
 
-    loop {
-        cp.refresh();
-        let delta_ms = (Instant::now() - start).as_millis();
+    static TX_BUF: StaticCell<[u8; 64]> = StaticCell::new();
+    let tx_buf = &mut TX_BUF.init([0; 64])[..];
+    static RX_BUF: StaticCell<[u8; 64]> = StaticCell::new();
+    let rx_buf = &mut RX_BUF.init([0; 64])[..];
 
-        const HOLDOFF_MS: u64 = 2_000;
-        if delta_ms > HOLDOFF_MS && !cp.is_online(pd) {
-            info!("Errored after {}ms", delta_ms);
-            led.set_high();
-            loop {}
+    let uart = BufferedUart::new(
+        uart,
+        tx_pin,
+        rx_pin,
+        Irqs,
+        tx_buf,
+        rx_buf,
+        Config::default(),
+    );
+    let (mut uart_tx, mut uart_rx) = uart.split();
+
+    let mut usb = builder.build();
+
+    // Run the USB device.
+    let usb_fut = usb.run();
+
+    info!("ballls");
+    let usb_tx_uart_rx = async {
+        loop {
+            usb_tx.wait_connection().await;
+            info!("USB Uart RX Connected");
+            loop {
+                match uart_rx.fill_buf().await {
+                    Ok(usart_buf) => match usb_tx.write(usart_buf).await {
+                        Err(err) => {
+                            error!(
+                                "Usb write error: {:?}. Assume disconnection",
+                                Debug2Format(&err)
+                            );
+                            break;
+                        }
+                        Ok(n) => uart_rx.consume(n),
+                    },
+                    Err(err) => {
+                        error!("Uart read error: {:?}", Debug2Format(&err));
+                    }
+                }
+            }
         }
+    };
 
-        Timer::after_millis(20).await;
-    }
+    let mut usb_buf = [0; 64];
+    let usb_rx_uart_tx = async {
+        loop {
+            usb_rx.wait_connection().await;
+            info!("USB Uart TX Connected");
+            loop {
+                match select(
+                    usb_control.control_changed(),
+                    usb_rx.read_packet(&mut usb_buf),
+                )
+                .await
+                {
+                    Either::First(_) => {
+                        let config = uart_config_from_line_coding(usb_rx.line_coding());
+                        info!("Setting line coding: {}", &config);
+                        uart_tx.set_config(config);
+                    }
+                    Either::Second(Err(err)) => {
+                        error!(
+                            "Usb read error: {:?}. Assume disconnection",
+                            Debug2Format(&err)
+                        );
+                        break;
+                    }
+                    Either::Second(Ok(n)) => {
+                        if let Err(err) = uart_tx.write_all(&usb_buf[..n]).await {
+                            error!("Uart write error: {:?}", Debug2Format(&err));
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    join3(usb_fut, usb_rx_uart_tx, usb_tx_uart_rx).await;
+}
+
+fn uart_config_from_line_coding(lc: LineCoding) -> Config {
+    use embassy_rp::uart::{DataBits, Parity, StopBits};
+    let mut config = Config::default();
+    config.baudrate = lc.data_rate();
+    config.data_bits = match lc.data_bits() {
+        5 => DataBits::DataBits5,
+        6 => DataBits::DataBits6,
+        7 => DataBits::DataBits7,
+        _ => DataBits::DataBits8,
+    };
+    config.parity = match lc.parity_type() {
+        embassy_usb::class::cdc_acm::ParityType::Even => Parity::ParityEven,
+        embassy_usb::class::cdc_acm::ParityType::Odd => Parity::ParityOdd,
+        _ => Parity::ParityNone,
+    };
+    config.stop_bits = match lc.stop_bits() {
+        embassy_usb::class::cdc_acm::StopBits::Two => StopBits::STOP2,
+        _ => StopBits::STOP1,
+    };
+    config
 }
