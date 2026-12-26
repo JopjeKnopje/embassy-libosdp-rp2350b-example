@@ -82,18 +82,16 @@ impl Channel for OSDPChannel<'_> {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize, ChannelError> {
         let mut n = 0;
         // doesn't do anything
-        info!("BUFFER SIZE {}", buf.len());
+        buf.fill(0);
         if self.uart.read_ready()? {
-            self.uart.blocking_read(buf)?;
-            n = buf.len();
-            info!("READ {:02X}", buf);
+            n = self.uart.blocking_read(buf)?;
+            info!("READ {}{:02X}", buf.len(), buf);
         }
         Ok(n)
     }
 
     fn write(&mut self, buf: &[u8]) -> Result<(), ChannelError> {
         info!("WRITE {:02X}", buf);
-        info!("BUFFER SIZE {}", buf.len());
         let x = self.uart.blocking_write(buf);
         if x.is_err() {
             error!("error flushing uart {}", x)
@@ -103,7 +101,6 @@ impl Channel for OSDPChannel<'_> {
 
     fn flush(&mut self) {
         let x = self.uart.blocking_flush();
-        info!("FLUSH");
         if x.is_err() {
             error!("error flushing uart {}", x)
         }
