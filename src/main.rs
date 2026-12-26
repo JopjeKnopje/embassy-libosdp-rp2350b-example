@@ -82,7 +82,7 @@ impl Channel for OSDPChannel<'_> {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize, ChannelError> {
         let mut n = 0;
         // doesn't do anything
-        // buf.fill(0);
+        info!("BUFFER SIZE {}", buf.len());
         if self.uart.read_ready()? {
             self.uart.blocking_read(buf)?;
             n = buf.len();
@@ -93,6 +93,7 @@ impl Channel for OSDPChannel<'_> {
 
     fn write(&mut self, buf: &[u8]) -> Result<(), ChannelError> {
         info!("WRITE {:02X}", buf);
+        info!("BUFFER SIZE {}", buf.len());
         let x = self.uart.blocking_write(buf);
         if x.is_err() {
             error!("error flushing uart {}", x)
@@ -101,9 +102,8 @@ impl Channel for OSDPChannel<'_> {
     }
 
     fn flush(&mut self) {
-        info!("FLUSH start");
         let x = self.uart.blocking_flush();
-        info!("FLUSH done");
+        info!("FLUSH");
         if x.is_err() {
             error!("error flushing uart {}", x)
         }
@@ -138,18 +138,19 @@ async fn main(_spawner: Spawner) {
         embedded_alloc::init!(HEAP, HEAP_SIZE);
     }
     let p = embassy_rp::init(Default::default());
-    let _led = Output::new(p.PIN_17, Level::Low);
+    let mut led = Output::new(p.PIN_17, Level::Low);
 
     libosdp::set_platform(&PLATFORM);
 
+    const BUF_SIZE: usize = 256;
+    static TX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
+    static RX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
+    let tx_buf = &mut TX_BUF.init([0; BUF_SIZE])[..];
+    let rx_buf = &mut RX_BUF.init([0; BUF_SIZE])[..];
+
     let osdp_chan = {
-        const BUF_SIZE: usize = 256;
         let mut config = uart::Config::default();
         config.baudrate = BAUDRATE as u32;
-        static TX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
-        static RX_BUF: StaticCell<[u8; BUF_SIZE]> = StaticCell::new();
-        let tx_buf = &mut TX_BUF.init([0; BUF_SIZE])[..];
-        let rx_buf = &mut RX_BUF.init([0; BUF_SIZE])[..];
         let uart = uart::BufferedUart::new(p.UART1, p.PIN_4, p.PIN_5, Irqs, tx_buf, rx_buf, config);
         Box::new(OSDPChannel::new(uart))
     };
@@ -168,9 +169,10 @@ async fn main(_spawner: Spawner) {
         const HOLDOFF_MS: u64 = 2_000;
         if delta_ms > HOLDOFF_MS && !cp.is_online(pd) {
             info!("Errored after {}ms", delta_ms);
+            led.set_high();
             loop {}
         }
 
-        Timer::after_millis(50).await;
+        Timer::after_millis(20).await;
     }
 }
