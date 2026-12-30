@@ -39,9 +39,9 @@ fn main() {
     let libc = Command::new("arm-none-eabi-gcc")
         .args([
             "-mthumb",
-            "-mcpu=cortex-m33",
-            "-mfloat-abi=hard",
-            // TODO: Figure out correct version
+            "-mcpu=cortex-m0plus",
+            "-mfloat-abi=soft",
+            // TODO: Figure out correct version?
             "-mfpu=fpv4-sp-d16",
             "-print-file-name=libc_nano.a",
         ])
