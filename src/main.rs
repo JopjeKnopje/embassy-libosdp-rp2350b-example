@@ -35,10 +35,7 @@ bind_interrupts!(struct Irqs {
     USBCTRL_IRQ => UsbInterruptHandler<USB>;
 });
 
-#[embassy_executor::main(
-    executor = "embassy_rp::executor::Executor",
-    entry = "cortex_m_rt::entry"
-)]
+#[embassy_executor::main]
 async fn main(_spawner: Spawner) {
     unsafe {
         embedded_alloc::init!(HEAP, HEAP_SIZE);

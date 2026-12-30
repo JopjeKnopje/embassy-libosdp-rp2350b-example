@@ -43,6 +43,6 @@ hooks = [
     language = "system",
     types = ["rust"],
     pass_filenames = false,
-    entry = "cargo clippy --fix --allow-dirty --target thumbv8m.main-none-eabihf --all-features -- -D warnings",
+    entry = "cargo clippy --fix --allow-dirty --target thumbv6m-none-eabi --all-features -- -D warnings",
   }
 ]
