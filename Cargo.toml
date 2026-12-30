@@ -5,9 +5,10 @@ version = "0.1.0"
 resolver = "2"
 
 [features]
-default = ["rp235xb"]
+default = ["rp2040"]
 # rp235xa = ["embassy-rp/rp235xa"]
-rp235xb = ["embassy-rp/rp235xb"]
+# rp235xb = ["embassy-rp/rp235xb"]
+rp2040 = ["embassy-rp/rp2040"]
 
 [patch.crates-io]
 embassy-embedded-hal = { git = "https://github.com/embassy-rs/embassy/", rev= "5c6a6f9f74f92a5092ff43ce53eb6dcb28878e50" }

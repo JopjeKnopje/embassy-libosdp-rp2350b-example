@@ -1,7 +1,7 @@
 [target.'cfg(all(target_arch = "arm", target_os = "none"))']
-runner = "probe-rs run --chip RP235x --protocol swd"
+runner = "probe-rs run --chip RP2040 --protocol swd"
 [build]
-target = "thumbv8m.main-none-eabihf"
+target = "thumbv6m-none-eabi"
 
 [env]
 # see: https://defmt.ferrous-systems.com/filtering
